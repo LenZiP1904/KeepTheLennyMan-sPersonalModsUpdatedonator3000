@@ -1,0 +1,58 @@
+name: Android Geode builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android.yml'
+      - 'src/**'
+      - CMakeLists.txt
+      - mod.json
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [Android64, Android32]
+        include:
+          - target: Android64
+            binary: android64
+          - target: Android32
+            binary: android32
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Geode package
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          sdk: given
+          target: ${{ matrix.target }}
+      - name: Verify package contents
+        env:
+          PACKAGE: ${{ steps.build.outputs.build-output }}
+          ABI: ${{ matrix.binary }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import zipfile
+
+          with zipfile.ZipFile(os.environ['PACKAGE']) as package:
+              assert package.testzip() is None
+              manifest = json.loads(package.read('mod.json'))
+              with open('mod.json', encoding='utf-8') as source:
+                  assert manifest['id'] == json.load(source)['id']
+              binary = f"{manifest['id']}.{os.environ['ABI']}.so"
+              assert package.getinfo(binary).file_size > 0
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Geode-${{ matrix.target }}
+          path: ${{ steps.build.outputs.build-output }}
+          if-no-files-found: error

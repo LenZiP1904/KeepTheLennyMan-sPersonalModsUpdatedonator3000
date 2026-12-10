@@ -1,4 +1,4 @@
-# Personal Mod Updater
+# KeepTheLennyMan'sPersonalModsUpdatedonator3000
 
 A standalone Geode mod project for updating personal Geometry Dash mods on Windows and Android from published GitHub Releases owned by [LenZiP1904](https://github.com/LenZiP1904). The scaffold builds a mod with a load-time diagnostic. Release checks, downloads and installation are planned in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 

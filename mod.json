@@ -1,0 +1,12 @@
+{
+    "geode": "6.1.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091"
+    },
+    "id": "lenzip1904.personal-mod-updater",
+    "name": "Personal Mod Updater",
+    "version": "v0.1.0",
+    "developer": "LenZiP1904",
+    "description": "A personal GitHub release updater for Geode mods."
+}

@@ -42,8 +42,12 @@ jobs:
           import json
           import os
           import zipfile
+          from pathlib import Path
 
-          with zipfile.ZipFile(os.environ['PACKAGE']) as package:
+          paths = list(Path(os.environ['PACKAGE']).rglob('*.geode'))
+          if len(paths) != 1:
+              raise RuntimeError(f'Expected one .geode package, found {paths}')
+          with zipfile.ZipFile(paths[0]) as package:
               assert package.testzip() is None
               manifest = json.loads(package.read('mod.json'))
               with open('mod.json', encoding='utf-8') as source:
@@ -54,5 +58,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Geode-${{ matrix.target }}
-          path: ${{ steps.build.outputs.build-output }}
+          path: ${{ steps.build.outputs.build-output }}/**/*.geode
           if-no-files-found: error

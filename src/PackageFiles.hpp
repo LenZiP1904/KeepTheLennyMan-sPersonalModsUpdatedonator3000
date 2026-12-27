@@ -19,7 +19,11 @@ inline std::error_code replace(fs::path const& incoming, fs::path const& target)
     auto temporary = target;
     temporary += ".personal-updater-tmp";
     fs::copy_file(incoming, temporary, fs::copy_options::overwrite_existing, ec);
-    if (ec) return ec;
+    if (ec) {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
+        return ec;
+    }
 #ifdef _WIN32
     if (!MoveFileExW(temporary.c_str(), target.c_str(),
         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))

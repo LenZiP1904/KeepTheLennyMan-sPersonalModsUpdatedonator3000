@@ -14,6 +14,16 @@ permissions:
   contents: read
 
 jobs:
+  file-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build-files -DUPDATER_FILES_TESTS=ON
+      - run: cmake --build build-files --config Release
+      - run: ctest --test-dir build-files -C Release --output-on-failure
   build:
     runs-on: ${{ matrix.os }}
     strategy:

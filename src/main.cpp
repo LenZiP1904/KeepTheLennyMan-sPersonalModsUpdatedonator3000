@@ -53,9 +53,13 @@ class UpdatesPopup : public Popup {
         for (size_t i = 0; i < rows.size(); ++i) {
             auto const& s = controller.sources[i];
             auto text = (s.installed.empty() ? "" : s.installed + " - ") + s.status;
-            rows[i]->setString(text.c_str()); rows[i]->limitLabelWidth(402, .26f, .14f);
+            if (text != rows[i]->getString()) {
+                rows[i]->setString(text.c_str()); rows[i]->limitLabelWidth(402, .26f, .14f);
+            }
         }
-        status->setString(controller.message.c_str()); status->limitLabelWidth(402, .25f, .14f);
+        if (controller.message != status->getString()) {
+            status->setString(controller.message.c_str()); status->limitLabelWidth(402, .25f, .14f);
+        }
     }
 public:
     static UpdatesPopup* create() {

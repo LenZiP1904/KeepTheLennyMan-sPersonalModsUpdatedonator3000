@@ -1,4 +1,4 @@
-name: Android Geode builds
+name: Geode builds
 
 on:
   workflow_dispatch:
@@ -15,16 +15,20 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        target: [Android64, Android32]
         include:
           - target: Android64
-            binary: android64
+            binary: android64.so
+            os: ubuntu-latest
           - target: Android32
-            binary: android32
+            binary: android32.so
+            os: ubuntu-latest
+          - target: Win64
+            binary: dll
+            os: windows-latest
     steps:
       - uses: actions/checkout@v7
       - name: Build Geode package
@@ -34,6 +38,7 @@ jobs:
           sdk: given
           target: ${{ matrix.target }}
       - name: Verify package contents
+        shell: bash
         env:
           PACKAGE: ${{ steps.build.outputs.build-output }}
           ABI: ${{ matrix.binary }}
@@ -52,7 +57,7 @@ jobs:
               manifest = json.loads(package.read('mod.json'))
               with open('mod.json', encoding='utf-8') as source:
                   assert manifest['id'] == json.load(source)['id']
-              binary = f"{manifest['id']}.{os.environ['ABI']}.so"
+              binary = f"{manifest['id']}.{os.environ['ABI']}"
               assert package.getinfo(binary).file_size > 0
           PY
       - uses: actions/upload-artifact@v7

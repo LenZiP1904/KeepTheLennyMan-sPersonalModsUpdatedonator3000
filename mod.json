@@ -6,7 +6,14 @@
     },
     "id": "lenzip1904.personal-mod-updater",
     "name": "Personal Mod Updater",
-    "version": "v0.1.0",
+    "version": "v0.2.0",
     "developer": "LenZiP1904",
-    "description": "A personal GitHub release updater for Geode mods."
+    "description": "Check and update LenZiP mods from GitHub, with validation and recovery backups.",
+    "settings": {
+        "startup-check": {"type": "bool", "name": "Check on startup", "default": true, "description": "Check once at the main menu. Never installs automatically."},
+        "include-prereleases": {"type": "bool", "name": "Include test releases", "default": true, "description": "Current LenZiP releases are marked as prereleases. Turn this off for stable releases only."},
+        "check-parallen": {"type": "bool", "name": "Update Parallen", "default": true},
+        "check-group-shifter": {"type": "bool", "name": "Update Group Shifter", "default": true},
+        "check-trigger-glow": {"type": "bool", "name": "Update Trigger Glow", "default": true}
+    }
 }

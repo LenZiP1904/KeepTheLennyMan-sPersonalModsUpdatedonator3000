@@ -73,14 +73,22 @@ public:
 class $modify(PersonalUpdaterMenu, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
-        auto* menu = CCMenu::create(); menu->setID("personal-mod-updates-menu"); menu->setPosition({0, 0});
-        auto* sprite = ButtonSprite::create("Mod Updates", "bigFont.fnt", "GJ_button_01.png", .45f);
+        auto* menu = typeinfo_cast<CCMenu*>(getChildByID("bottom-menu"));
+        bool fallback = !menu;
+        if (fallback) {
+            menu = CCMenu::create(); menu->setID("personal-mod-updates-menu");
+            menu->setPosition({0, 0}); addChild(menu, 50);
+        }
+        auto* sprite = ButtonSprite::create("Mod Updates", "bigFont.fnt", "GJ_button_01.png", .35f);
         auto* button = CCMenuItemExt::createSpriteExtra(sprite, [](auto*) {
             if (auto* popup = UpdatesPopup::create()) popup->show();
         });
         button->setID("personal-mod-updates-button");
-        auto size = CCDirector::sharedDirector()->getWinSize();
-        button->setPosition({size.width / 2, 24}); menu->addChild(button); addChild(menu, 50);
+        menu->addChild(button);
+        if (fallback) {
+            auto size = CCDirector::sharedDirector()->getWinSize();
+            button->setPosition({size.width / 2, 24});
+        } else menu->updateLayout();
         updater::Controller::get().startup(); return true;
     }
 };

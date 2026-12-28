@@ -6,7 +6,7 @@
   },
   "id": "lenzip1904.personal-mod-updater",
   "name": "Personal Mod Updater",
-  "version": "v0.2.3",
+  "version": "v0.2.4",
   "developer": "LenZiP1904",
   "description": "Check and update LenZiP mods from GitHub, with validation and recovery backups.",
   "settings": {

@@ -1,6 +1,7 @@
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/ui/General.hpp>
 #include "Updater.hpp"
 
 using namespace geode::prelude;
@@ -18,7 +19,6 @@ void promptRestart() {
 class UpdatesPopup : public Popup {
     std::array<CCLabelBMFont*, 4> rows{};
     std::array<CCLabelBMFont*, 4> versions{};
-    CCLabelBMFont* status = nullptr;
     CCMenuItemSpriteExtra* updateButton = nullptr;
     float width = 440.f, height = 282.f;
 
@@ -28,25 +28,15 @@ class UpdatesPopup : public Popup {
         m_mainLayer->addChild(item, 2);
         return item;
     }
-    void block(float x, float y, float w, float h, ccColor4B color, int z=0) {
-        auto* layer = CCLayerColor::create(color,w,h);
-        layer->setPosition({x,y}); m_mainLayer->addChild(layer,z);
-    }
     void frame() {
         m_bgSprite->setVisible(false);
-        block(0,0,width,height,{12,24,16,213},-2);
-        block(0,0,width,2,{239,255,239,255});
-        block(0,height-2,width,2,{239,255,239,255});
-        block(0,0,2,height,{239,255,239,255});
-        block(width-2,0,2,height,{239,255,239,255});
-        block(3,3,6,height-6,{120,209,38,255});
-        block(width-9,3,6,height-6,{120,209,38,255});
-        block(3,height-31,width-6,28,{84,165,31,255});
-        block(3,height-25,width-6,22,{139,221,50,255});
-        block(3,3,width-6,8,{111,198,39,255});
-        block(3,height-31,22,28,{31,187,205,255},1);
-        block(width-25,height-31,22,28,{31,187,205,255},1);
-        block(width/2-18,3,36,8,{31,187,205,255},1);
+        auto* background = CCLayerColor::create({0,0,0,180},width,height);
+        background->setPosition({0,0});
+        m_mainLayer->addChild(background,-2);
+        auto* border = CCNode::create();
+        border->setContentSize({width,height});
+        m_mainLayer->addChild(border,0);
+        geode::addListBorders(border,{width/2,height/2},{width-12.f,height-12.f});
     }
     bool init() override {
         auto win = CCDirector::get()->getWinSize();
@@ -54,25 +44,25 @@ class UpdatesPopup : public Popup {
         height = std::min(282.f, win.height - 32.f);
         if (!Popup::init(width,height)) return false;
         frame();
-        setTitle("Personal Mod Updates", "bigFont.fnt", .59f, 17.f);
+        setTitle("Personal Mod Updates", "bigFont.fnt", .59f, 29.f);
         auto* arrow = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
         if (arrow) {
             setCloseButtonSpr(arrow, 1.f);
-            // Popup coordinates are centered relative to the full GD viewport.
-            m_closeBtn->setPosition({(width-win.width)/2.f+25.f,
-                (height+win.height)/2.f-25.f});
+            // Viewport coordinates, independent of the popup anchor layout.
+            m_closeBtn->retain();
+            m_closeBtn->removeFromParentAndCleanup(false);
+            addChild(m_closeBtn,100);
+            m_closeBtn->setPosition({25.f,win.height-25.f});
+            m_closeBtn->release();
         }
-        auto* platform = label(std::string(updater::platformLabel(updater::platform())) + " - Installed mods only", width/2, height-45,.25f);
-        platform->limitLabelWidth(width-32,.25f,.14f);
         auto& controller = updater::Controller::get();
-        float top = height-70, step = (height-130)/4.f;
+        float top = height-63, step = (height-135)/3.f;
         for (size_t i=0; i<rows.size(); ++i) {
             float y=top-static_cast<float>(i)*step;
             label(controller.sources[i].name,width/2,y,.36f);
             versions[i]=label("",width/2,y-15,.26f);
             rows[i]=label("",width/2,y-15,.26f);
         }
-        status=label("",width/2,48,.24f);
         auto* sprite=ButtonSprite::create("Update All", "goldFont.fnt", "GJ_button_01.png", .65f);
         updateButton=CCMenuItemExt::createSpriteExtra(sprite, [](auto*) {
             auto& c=updater::Controller::get();
@@ -110,9 +100,6 @@ class UpdatesPopup : public Popup {
                 s.status.find("does not support")!=std::string::npos;
             result->setColor(available ? green : incompatible || !s.installedCompatible ? red : white);
         }
-        if (c.message != status->getString()) {
-            status->setString(c.message.c_str()); status->limitLabelWidth(width-24,.24f,.13f);
-        }
         bool enabled=!c.busy && !c.restartNeeded && c.hasUpdates();
         updateButton->setEnabled(enabled);
         updateButton->setOpacity(enabled ? 255 : 120);
@@ -138,14 +125,22 @@ class $modify(PersonalUpdaterMenu, MenuLayer) {
             menu=CCMenu::create(); menu->setID("personal-mod-updates-menu");
             menu->setPosition({0,0}); addChild(menu,50);
         }
-        auto* monogram=CCNode::create();
-        monogram->setContentSize({42,41});
+        auto* sprite=CircleButtonSprite::create(nullptr,CircleBaseColor::Green,CircleBaseSize::MediumAlt);
+        if (!sprite) return true;
+        auto base=sprite->getContentSize();
         auto* p=CCLabelBMFont::create("P","goldFont.fnt");
         auto* mu=CCLabelBMFont::create("MU","goldFont.fnt");
-        p->limitLabelWidth(29,.65f,.2f); mu->limitLabelWidth(40,.65f,.2f);
-        p->setPosition({21,30}); mu->setPosition({21,11});
-        monogram->addChild(p); monogram->addChild(mu);
-        auto* sprite=CircleButtonSprite::create(monogram,CircleBaseColor::Green,CircleBaseSize::MediumAlt);
+        p->setAnchorPoint({.5f,.5f}); mu->setAnchorPoint({.5f,.5f});
+        p->limitLabelWidth(base.width*.43f,1.f,.1f);
+        mu->limitLabelWidth(base.width*.68f,1.f,.1f);
+        auto ph=p->getScaledContentSize().height, mh=mu->getScaledContentSize().height;
+        auto gap=base.height*.015f;
+        auto factor=std::min(1.f,base.height*.70f/(ph+mh+gap));
+        p->setScale(p->getScale()*factor); mu->setScale(mu->getScale()*factor);
+        ph*=factor; mh*=factor; gap*=factor;
+        p->setPosition({base.width/2,base.height/2+(mh+gap)/2});
+        mu->setPosition({base.width/2,base.height/2-(ph+gap)/2});
+        sprite->addChild(p,1); sprite->addChild(mu,1);
         auto* button=CCMenuItemExt::createSpriteExtra(sprite, [](auto*) {
             if (auto* popup=UpdatesPopup::create()) {
                 popup->show();
@@ -158,9 +153,18 @@ class $modify(PersonalUpdaterMenu, MenuLayer) {
             auto win=CCDirector::get()->getWinSize();
             button->setPosition({win.width/2,24});
         } else {
-            // Mega Hack is the rightmost existing button. Appending after its hook
-            // keeps normal bottom-menu layout and spacing.
             menu->updateLayout();
+            // Reorder after all post-init hooks have appended their buttons.
+            Loader::get()->queueInMainThread([menu = Ref(menu), button = Ref(button)] {
+                if (button->getParent() != menu.data()) return;
+                int last=0;
+                for (auto* child : CCArrayExt<CCNode*>(menu->getChildren()))
+                    if (child != button.data()) last=std::max(last,child->getZOrder());
+                button->removeFromParentAndCleanup(false);
+                menu->addChild(button.data(),last+1);
+                menu->sortAllChildren();
+                menu->updateLayout();
+            });
         }
         updater::Controller::get().startup(); return true;
     }

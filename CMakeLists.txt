@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(PersonalModUpdater VERSION 0.2.3 LANGUAGES CXX)
+project(PersonalModUpdater VERSION 0.2.4 LANGUAGES CXX)
 option(UPDATER_FILES_TESTS "Build package replacement tests without Geode" OFF)
 if(UPDATER_FILES_TESTS)
     enable_testing()

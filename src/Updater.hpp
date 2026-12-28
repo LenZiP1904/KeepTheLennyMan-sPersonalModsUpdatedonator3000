@@ -91,7 +91,7 @@ class Controller {
     fs::path journal(Source const& s) const { return save() / (std::string(s.id) + ".transaction.json"); }
 
     WebRequest apiRequest() {
-        return WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.3")
+        return WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.4")
             .header("Accept", "application/vnd.github+json")
             .timeout(asp::Duration::fromSecs(40));
     }
@@ -251,7 +251,7 @@ class Controller {
         auto& s = sources[index];
         if (s.url.empty() || !Mod::get()->getSettingValue<bool>(s.setting)) { next(); return; }
         s.status = "Downloading " + s.tag + "...";
-        request.spawn(WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.3")
+        request.spawn(WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.4")
             .timeout(asp::Duration::fromSecs(120)).get(s.url), [this](WebResponse response) {
             auto& s = sources[index];
             auto fail = [this, &s](std::string text) { s.status = std::move(text); next(); };

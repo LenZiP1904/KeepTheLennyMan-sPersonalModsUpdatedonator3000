@@ -20,7 +20,7 @@ class UpdatesPopup : public Popup {
     std::array<CCLabelBMFont*, 4> rows{};
     std::array<CCLabelBMFont*, 4> versions{};
     CCMenuItemSpriteExtra* updateButton = nullptr;
-    float width = 440.f, height = 282.f;
+    float width = 394.f, height = 280.f, frameScale = 1.f;
 
     CCLabelBMFont* label(std::string const& text, float x, float y, float scale, char const* font = "bigFont.fnt") {
         auto* item = CCLabelBMFont::create(text.c_str(), font);
@@ -29,39 +29,67 @@ class UpdatesPopup : public Popup {
         return item;
     }
     void frame() {
+        // Use the existing native green/cyan table frame at runtime.
+        auto* top=CCSprite::createWithSpriteFrameName("GJ_table_top_001.png");
+        auto* bottom=CCSprite::createWithSpriteFrameName("GJ_table_bottom_001.png");
+        auto* left=CCSprite::createWithSpriteFrameName("GJ_table_side_001.png");
+        auto* right=CCSprite::createWithSpriteFrameName("GJ_table_side_001.png");
+        if (!top || !bottom || !left || !right) return;
         m_bgSprite->setVisible(false);
-        auto* background = CCLayerColor::create({0,0,0,180},width,height);
-        background->setPosition({0,0});
+        auto* background=CCLayerColor::create({0,0,0,155},width-24.f*frameScale,height-44.f*frameScale);
+        background->setPosition({12.f*frameScale,22.f*frameScale});
         m_mainLayer->addChild(background,-2);
-        auto* border = CCNode::create();
-        border->setContentSize({width,height});
-        m_mainLayer->addChild(border,0);
-        geode::addListBorders(border,{width/2,height/2},{width-12.f,height-12.f});
+        // The rails are designed to extend vertically. The decorative bars
+        // retain their native aspect ratios, including their cyan end caps.
+        auto rail=[this](CCSprite* spr,float x) {
+            spr->setScaleX(frameScale);
+            spr->setScaleY((height-34.f*frameScale)/spr->getContentSize().height);
+            spr->setPosition({x,height/2}); m_mainLayer->addChild(spr,0);
+        };
+        right->setFlipX(true);
+        rail(left,13.f*frameScale);
+        rail(right,width-13.f*frameScale);
+        top->setScale(frameScale);
+        bottom->setScale(frameScale);
+        top->setPosition({width/2,height-19.f*frameScale});
+        bottom->setPosition({width/2,18.f*frameScale});
+        m_mainLayer->addChild(top,1);
+        m_mainLayer->addChild(bottom,1);
+        for (float x : {width*.10f,width*.90f}) {
+            if (auto* chain=CCSprite::createWithSpriteFrameName("chain_01_001.png")) {
+                chain->setAnchorPoint({.5f,0.f});
+                chain->setScale(.36f*frameScale);
+                chain->setPosition({x,height-3.f*frameScale});
+                m_mainLayer->addChild(chain,0);
+            }
+        }
     }
     bool init() override {
         auto win = CCDirector::get()->getWinSize();
-        width = std::min(440.f, win.width - 64.f);
-        height = std::min(282.f, win.height - 32.f);
+        frameScale=std::min({1.f,(win.width-48.f)/394.f,(win.height-32.f)/280.f});
+        width=394.f*frameScale;
+        height=280.f*frameScale;
         if (!Popup::init(width,height)) return false;
         frame();
-        setTitle("Personal Mod Updates", "bigFont.fnt", .59f, 29.f);
+        setTitle("Personal Mod Updates", "bigFont.fnt", .56f*frameScale, 19.f*frameScale);
         auto* arrow = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
         if (arrow) {
-            setCloseButtonSpr(arrow, 1.f);
-            // Viewport coordinates, independent of the popup anchor layout.
-            m_closeBtn->retain();
-            m_closeBtn->removeFromParentAndCleanup(false);
-            addChild(m_closeBtn,100);
-            m_closeBtn->setPosition({25.f,win.height-25.f});
-            m_closeBtn->release();
+            m_closeBtn->setVisible(false);
+            auto* backMenu=CCMenu::create();
+            backMenu->setAnchorPoint({0,0});
+            backMenu->setPosition({0,0});
+            auto* back=CCMenuItemExt::createSpriteExtra(arrow,[this](auto*) { onClose(nullptr); });
+            back->setPosition({(width-win.width)/2+25.f,(height+win.height)/2-25.f});
+            backMenu->addChild(back);
+            m_mainLayer->addChild(backMenu,101);
         }
         auto& controller = updater::Controller::get();
-        float top = height-63, step = (height-135)/3.f;
+        float top = height-55.f*frameScale, step = (height-151.f*frameScale)/3.f;
         for (size_t i=0; i<rows.size(); ++i) {
             float y=top-static_cast<float>(i)*step;
-            label(controller.sources[i].name,width/2,y,.36f);
-            versions[i]=label("",width/2,y-15,.26f);
-            rows[i]=label("",width/2,y-15,.26f);
+            label(controller.sources[i].name,width/2,y,.36f*frameScale);
+            versions[i]=label("",width/2,y-15.f*frameScale,.26f*frameScale);
+            rows[i]=label("",width/2,y-15.f*frameScale,.26f*frameScale);
         }
         auto* sprite=ButtonSprite::create("Update All", "goldFont.fnt", "GJ_button_01.png", .65f);
         updateButton=CCMenuItemExt::createSpriteExtra(sprite, [](auto*) {
@@ -69,7 +97,8 @@ class UpdatesPopup : public Popup {
             if (c.busy || c.restartNeeded || !c.hasUpdates()) return;
             c.install([] { promptRestart(); });
         });
-        updateButton->setPosition({width/2,25});
+        updateButton->setScale(frameScale);
+        updateButton->setPosition({width/2,54.f*frameScale});
         m_buttonMenu->addChild(updateButton);
         controller.check();
         scheduleUpdate(); update(0);
@@ -84,10 +113,10 @@ class UpdatesPopup : public Popup {
             auto* result=rows[i];
             if (installed != version->getString() || s.status != result->getString()) {
                 version->setString(installed.c_str()); result->setString(s.status.c_str());
-                version->setScale(.26f); result->setScale(.26f);
+                version->setScale(.26f*frameScale); result->setScale(.26f*frameScale);
                 auto combined=version->getScaledContentSize().width+result->getScaledContentSize().width;
                 if (combined>width-28.f) {
-                    auto scale=.26f*(width-28.f)/combined;
+                    auto scale=.26f*frameScale*(width-28.f)/combined;
                     version->setScale(scale); result->setScale(scale);
                 }
                 auto a=version->getScaledContentSize().width,b=result->getScaledContentSize().width;
@@ -130,16 +159,30 @@ class $modify(PersonalUpdaterMenu, MenuLayer) {
         auto base=sprite->getContentSize();
         auto* p=CCLabelBMFont::create("P","goldFont.fnt");
         auto* mu=CCLabelBMFont::create("MU","goldFont.fnt");
-        p->setAnchorPoint({.5f,.5f}); mu->setAnchorPoint({.5f,.5f});
-        p->limitLabelWidth(base.width*.43f,1.f,.1f);
-        mu->limitLabelWidth(base.width*.68f,1.f,.1f);
-        auto ph=p->getScaledContentSize().height, mh=mu->getScaledContentSize().height;
-        auto gap=base.height*.015f;
-        auto factor=std::min(1.f,base.height*.70f/(ph+mh+gap));
-        p->setScale(p->getScale()*factor); mu->setScale(mu->getScale()*factor);
-        ph*=factor; mh*=factor; gap*=factor;
-        p->setPosition({base.width/2,base.height/2+(mh+gap)/2});
-        mu->setPosition({base.width/2,base.height/2-(ph+gap)/2});
+        // Use glyph bounds rather than the font's padded line height, so the
+        // visible lettering is centred and MU sits just below P.
+        auto centreGlyphs=[](CCLabelBMFont* text) {
+            auto size=text->getContentSize();
+            float minX=size.width,minY=size.height,maxX=0.f,maxY=0.f;
+            for (auto* child : CCArrayExt<CCNode*>(text->getChildren())) {
+                if (!child->isVisible()) continue;
+                auto b=child->boundingBox();
+                minX=std::min(minX,b.getMinX()); minY=std::min(minY,b.getMinY());
+                maxX=std::max(maxX,b.getMaxX()); maxY=std::max(maxY,b.getMaxY());
+            }
+            if (maxX<=minX || maxY<=minY || size.width<=0 || size.height<=0) return size;
+            text->setAnchorPoint({(minX+maxX)/(2*size.width),(minY+maxY)/(2*size.height)});
+            return CCSize{maxX-minX,maxY-minY};
+        };
+        auto ps=centreGlyphs(p), ms=centreGlyphs(mu);
+        auto gap=base.height*.025f;
+        auto factor=std::min({1.f,base.width*.60f/std::max(ps.width,ms.width),
+                             (base.height*.60f-gap)/(ps.height+ms.height)});
+        p->setScale(factor); mu->setScale(factor);
+        auto ph=ps.height*factor, mh=ms.height*factor;
+        auto opticalCentre=base.width*.525f;
+        p->setPosition({opticalCentre,base.height/2+(mh+gap)/2});
+        mu->setPosition({opticalCentre,base.height/2-(ph+gap)/2});
         sprite->addChild(p,1); sprite->addChild(mu,1);
         auto* button=CCMenuItemExt::createSpriteExtra(sprite, [](auto*) {
             if (auto* popup=UpdatesPopup::create()) {

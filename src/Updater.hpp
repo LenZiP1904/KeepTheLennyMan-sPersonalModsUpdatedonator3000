@@ -10,6 +10,7 @@
 #include <optional>
 #include <algorithm>
 #include <vector>
+#include <functional>
 #include "PackageFiles.hpp"
 #include "PackagePolicy.hpp"
 
@@ -41,6 +42,7 @@ struct Source {
     std::vector<Candidate> candidates;
     size_t candidateIndex=0;
     bool newerReleaseSeen=false;
+    bool installedCompatible=true;
 };
 
 inline std::string jsonString(matjson::Value const& value, char const* key) {
@@ -81,6 +83,7 @@ class Controller {
     unsigned page = 1;
     bool installing = false;
     bool startupDone = false;
+    std::function<void()> restartPrompt;
     std::chrono::steady_clock::time_point lastCheck{};
     fs::path save() const { return fs::u8path(Mod::get()->getSaveDir().string()); }
     fs::path stage(Source const& s) const { return save() / (std::string(s.id) + ".download"); }
@@ -88,7 +91,7 @@ class Controller {
     fs::path journal(Source const& s) const { return save() / (std::string(s.id) + ".transaction.json"); }
 
     WebRequest apiRequest() {
-        return WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.2")
+        return WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.3")
             .header("Accept", "application/vnd.github+json")
             .timeout(asp::Duration::fromSecs(40));
     }
@@ -109,9 +112,11 @@ class Controller {
         return true;
     }
     void checkNext() {
-        if (index == sources.size()) { busy = false; message = "Check complete. Select Update All to install available updates."; return; }
+        if (index == sources.size()) { busy = false; message = hasUpdates() ? "Updates available." : "Check complete. No compatible updates found."; return; }
         auto& s = sources[index];
         auto* mod = Loader::get()->getInstalledMod(s.id);
+        s.installed = mod ? mod->getVersion().toVString() : "";
+        s.installedCompatible = !mod || static_cast<bool>(mod->getMetadata().checkTargetVersions());
         if (!Mod::get()->getSettingValue<bool>(s.setting)) { s.status = "Disabled"; next(); return; }
         if (!mod) { s.status = "Not installed (skipped)"; next(); return; }
         s.installed = mod->getVersion().toVString();
@@ -236,11 +241,17 @@ class Controller {
     }
 
     void downloadNext() {
-        if (index == sources.size()) { busy = false; installing = false; message = restartNeeded ? "Updates applied. Restart GD to load them. Backups are saved." : "No packages changed. See each result above."; return; }
+        if (index == sources.size()) {
+            busy = false; installing = false;
+            message = restartNeeded ? "Updates applied. Restart GD to load them." : "No packages changed. See results above.";
+            auto prompt = std::move(restartPrompt); restartPrompt = {};
+            if (restartNeeded && prompt) prompt();
+            return;
+        }
         auto& s = sources[index];
         if (s.url.empty() || !Mod::get()->getSettingValue<bool>(s.setting)) { next(); return; }
         s.status = "Downloading " + s.tag + "...";
-        request.spawn(WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.2")
+        request.spawn(WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.3")
             .timeout(asp::Duration::fromSecs(120)).get(s.url), [this](WebResponse response) {
             auto& s = sources[index];
             auto fail = [this, &s](std::string text) { s.status = std::move(text); next(); };
@@ -279,13 +290,13 @@ public:
     }};
     bool busy = false;
     bool restartNeeded = false;
-    std::string message = "Check GitHub releases, then choose Update All.";
+    std::string message = "Checking for updates...";
     static Controller& get() { static Controller value; return value; }
 
     void check(bool automatic = false) {
         if (busy || restartNeeded) return;
         auto now = std::chrono::steady_clock::now();
-        if (now - lastCheck < std::chrono::seconds(60)) { message = "Please wait a minute between GitHub checks."; return; }
+        if (automatic && now - lastCheck < std::chrono::seconds(60)) return;
         lastCheck = now;
         for (auto& s : sources) { s.url.clear(); s.tag.clear(); s.version.reset(); s.candidates.clear(); s.candidateIndex=0; s.newerReleaseSeen=false; }
         busy = true; installing = false; index = 0; page = 1;
@@ -293,8 +304,11 @@ public:
         checkNext();
     }
 
-    void install() {
-        if (busy || restartNeeded) return;
+    bool hasUpdates() const { return std::any_of(sources.begin(), sources.end(), [](auto const& s) { return !s.url.empty(); }); }
+
+    void install(std::function<void()> onRestart = {}) {
+        if (busy || restartNeeded || !hasUpdates()) return;
+        restartPrompt = std::move(onRestart);
         busy = true; installing = true; index = 0;
         message = "Downloading and validating packages. Please keep GD open.";
         downloadNext();
@@ -319,7 +333,7 @@ public:
                 s.status = "Interrupted update; original package retained";
             } else if (digest == jsonString(record.unwrap(), "newHash")) {
                 // Successful restart acknowledges the replacement. The backup
-                // remains available for the Restore Backups action.
+                // remains available for manual recovery.
                 fs::remove(journal(s), ec);
                 s.status = "Previous update loaded; backup available";
             } else s.status = "Package changed; recovery backup preserved";

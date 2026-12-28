@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(PersonalModUpdater VERSION 0.2.2 LANGUAGES CXX)
+project(PersonalModUpdater VERSION 0.2.3 LANGUAGES CXX)
 option(UPDATER_FILES_TESTS "Build package replacement tests without Geode" OFF)
 if(UPDATER_FILES_TESTS)
     enable_testing()
@@ -24,5 +24,6 @@ add_library(${PROJECT_NAME} SHARED src/main.cpp)
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
 target_compile_definitions(${PROJECT_NAME} PRIVATE GEODE_MOD_ID="lenzip1904.personal-mod-updater")
 setup_geode_mod(${PROJECT_NAME} DONT_INSTALL)
+
 
 

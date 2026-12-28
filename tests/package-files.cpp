@@ -19,6 +19,21 @@ int main() {
         require(updater::rankAsset("Parallen", "bryce.parralen", "bryce.parralen.geode", "v0.3.98-android", "android64") == 1, "Parallen universal asset rejected");
         require(updater::rankAsset("Group-Shifter", "lenzip.group-shifter", "group-shifter-v0.1.8-android32.geode", "v0.1.8", "android64") == 0, "wrong ABI accepted");
         require(updater::rankAsset("Parallen", "bryce.parralen", "evil-bryce.parralen.geode", "v1.0.0", "win") == 0, "partial filename accepted");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen.geode","v0.3.99-android","win")==0,"Android-tagged generic accepted on Windows");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen.geode","v0.3.99-android","android64")==1,"Android-tagged generic rejected on ARM64");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen.geode","v0.4.0-win","android64")==0,"Windows-tagged generic accepted on Android");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen-v0.4.0-win.geode","v0.4.0-win","win")==2,"versioned Windows mod-ID asset rejected");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen-v0.4.0-win.geode","v0.4.0","win")==2,"Windows asset on universal release rejected");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen-v0.4.0-win.geode","v0.4.0","android64")==0,"Windows asset on universal release accepted on Android");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen.geode","v0.4.0-android64","android32")==0,"ARM64 tagged generic accepted on ARM32");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen.geode","v0.4.0-android32","android64")==0,"ARM32 tagged generic accepted on ARM64");
+        require(updater::rankAsset("Parallen","bryce.parralen","bryce.parralen.geode","v0.4.0","unsupported")==0,"unknown platform accepted");
+        require(updater::baseTag("v0.4.0-windows64")=="v0.4.0","Windows version suffix not stripped");
+        require(updater::platformMatches("v0.4.0-android","android32"),"generic Android tag rejected for ARM32");
+        require(updater::retryCompatibilityFailure("Package does not support this device"),"no platform fallback");
+        require(updater::retryCompatibilityFailure("Requires a different GD or Geode version"),"no version fallback");
+        require(!updater::retryCompatibilityFailure("GitHub checksum mismatch / unsupported digest"),"integrity error ignored");
+        require(!updater::retryCompatibilityFailure("Package mod ID does not match"),"mod ID error ignored");
         require(updater::approvedURL("Parallen", "https://github.com/LenZiP1904/Parallen/releases/download/v1/package.geode"), "valid release URL rejected");
         require(!updater::approvedURL("Parallen", "https://github.com.attacker.test/LenZiP1904/Parallen/releases/download/v1/package.geode"), "wrong host accepted");
         require(!updater::approvedURL("Parallen", "https://github.com/Other/Parallen/releases/download/v1/package.geode"), "wrong owner accepted");
@@ -47,3 +62,4 @@ int main() {
     fs::remove_all(root);
     std::cout << "Replacement, failure preservation, backup restoration and journal tests passed.\n";
 }
+

@@ -6,7 +6,7 @@ using namespace geode::prelude;
 
 namespace {
 class UpdatesPopup : public Popup {
-    std::array<CCLabelBMFont*, 3> rows{};
+    std::array<CCLabelBMFont*, 4> rows{};
     CCLabelBMFont* status = nullptr;
     CCLabelBMFont* label(std::string const& text, float x, float y, float scale) {
         auto* item = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
@@ -20,12 +20,12 @@ class UpdatesPopup : public Popup {
         item->setPosition({x, y}); m_buttonMenu->addChild(item);
     }
     bool init() {
-        if (!Popup::init(440, 285)) return false;
+        if (!Popup::init(440, 329)) return false;
         setTitle("Personal Mod Updates");
-        label("Installed mods only. Updates take effect after restarting GD.", 220, 244, .25f);
+        label(std::string(updater::platformLabel(updater::platform())) + " - Installed mods only. Restart GD after updates.", 220, 288, .25f);
         auto& controller = updater::Controller::get();
         for (size_t i = 0; i < rows.size(); ++i) {
-            float y = 211 - static_cast<float>(i) * 44;
+            float y = 255 - static_cast<float>(i) * 44;
             label(controller.sources[i].name, 220, y, .38f);
             rows[i] = label("", 220, y - 16, .26f);
         }
@@ -94,3 +94,5 @@ class $modify(PersonalUpdaterMenu, MenuLayer) {
 };
 
 $on_mod(Loaded) { log::info("Personal Mod Updater loaded. Release checks start at the main menu."); }
+
+

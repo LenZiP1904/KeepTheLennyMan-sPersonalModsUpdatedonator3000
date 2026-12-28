@@ -8,6 +8,8 @@
 #include <array>
 #include <chrono>
 #include <optional>
+#include <algorithm>
+#include <vector>
 #include "PackageFiles.hpp"
 #include "PackagePolicy.hpp"
 
@@ -18,6 +20,12 @@ using geode::utils::web::WebRequest;
 using geode::utils::web::WebResponse;
 constexpr uint64_t maxPackageBytes = 64 * 1024 * 1024;
 
+struct Candidate {
+    VersionInfo version;
+    std::string tag, url, digest;
+    uint64_t size;
+    int rank;
+};
 struct Source {
     char const* name;
     char const* repo;
@@ -30,6 +38,9 @@ struct Source {
     std::string digest;
     uint64_t size = 0;
     std::optional<VersionInfo> version;
+    std::vector<Candidate> candidates;
+    size_t candidateIndex=0;
+    bool newerReleaseSeen=false;
 };
 
 inline std::string jsonString(matjson::Value const& value, char const* key) {
@@ -37,9 +48,7 @@ inline std::string jsonString(matjson::Value const& value, char const* key) {
 }
 
 inline std::optional<VersionInfo> releaseVersion(std::string tag) {
-    // Repository tags may carry a platform suffix; mod.json is authoritative.
-    for (auto suffix : {"-android", "-android64", "-android32", "-win", "-windows"})
-        if (tag.ends_with(suffix)) { tag.resize(tag.size() - std::string(suffix).size()); break; }
+    tag = baseTag(tag);
     auto result = VersionInfo::parse(tag);
     if (!result) return std::nullopt;
     return result.unwrap();
@@ -50,8 +59,10 @@ inline std::string platform() {
     return "win";
 #elif defined(GEODE_IS_ANDROID64)
     return "android64";
-#else
+#elif defined(GEODE_IS_ANDROID32)
     return "android32";
+#else
+    return "unsupported";
 #endif
 }
 
@@ -77,7 +88,7 @@ class Controller {
     fs::path journal(Source const& s) const { return save() / (std::string(s.id) + ".transaction.json"); }
 
     WebRequest apiRequest() {
-        return WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.0")
+        return WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.2")
             .header("Accept", "application/vnd.github+json")
             .timeout(asp::Duration::fromSecs(40));
     }
@@ -88,6 +99,15 @@ class Controller {
         if (installing) downloadNext(); else checkNext();
     }
 
+    bool chooseCandidate(Source& s) {
+        if (s.candidateIndex >= s.candidates.size()) {
+            s.url.clear(); s.tag.clear(); s.version.reset(); return false;
+        }
+        auto const& candidate = s.candidates[s.candidateIndex];
+        s.version = candidate.version; s.tag = candidate.tag;
+        s.url = candidate.url; s.digest = candidate.digest; s.size = candidate.size;
+        return true;
+    }
     void checkNext() {
         if (index == sources.size()) { busy = false; message = "Check complete. Select Update All to install available updates."; return; }
         auto& s = sources[index];
@@ -115,41 +135,50 @@ class Controller {
                 if (release["prerelease"].asBool().unwrapOr(false) && !Mod::get()->getSettingValue<bool>("include-prereleases")) continue;
                 auto tag = jsonString(release, "tag_name");
                 auto version = releaseVersion(tag);
-                if (!version || *version <= mod->getVersion() || (s.version && *version <= *s.version)) continue;
-                int rank = 0;
-                bool ambiguous = false;
-                matjson::Value chosen;
+                if (!version || *version <= mod->getVersion()) continue;
+                s.newerReleaseSeen = true;
+                if (!platformMatches(tag, platform())) continue;
+                std::array<std::optional<Candidate>,3> byRank{};
+                std::array<bool,3> ambiguous{};
                 auto assets = release["assets"].asArray();
                 if (!assets) continue;
                 for (auto const& asset : assets.unwrap()) {
-                    int candidate = assetRank(s, jsonString(asset, "name"), tag);
-                    if (!candidate) continue;
-                    if (candidate > rank) { rank = candidate; chosen = asset; ambiguous = false; }
-                    else if (candidate == rank) ambiguous = true;
+                    int rank = assetRank(s, jsonString(asset, "name"), tag);
+                    if (!rank) continue;
+                    auto url = jsonString(asset, "browser_download_url");
+                    auto size = asset["size"].asUInt().unwrapOr(0);
+                    if (!approvedURL(s.repo, url) || size == 0 || size > maxPackageBytes) continue;
+                    if (byRank[rank]) ambiguous[rank] = true;
+                    else byRank[rank] = Candidate{*version,tag,url,jsonString(asset,"digest"),size,rank};
                 }
-                if (!rank || ambiguous) continue;
-                auto url = jsonString(chosen, "browser_download_url");
-                auto size = chosen["size"].asUInt().unwrapOr(0);
-                if (!approvedURL(s.repo, url) || size == 0 || size > maxPackageBytes) continue;
-                s.tag = tag; s.version = version; s.url = url; s.size = size;
-                s.digest = jsonString(chosen, "digest");
+                // Keep both unambiguous exact-device and generic candidates.
+                for (int rank=2;rank>=1;--rank)
+                    if (byRank[rank] && !ambiguous[rank]) s.candidates.push_back(std::move(*byRank[rank]));
             }
             // Release lists are not guaranteed to be sorted by semantic version.
             if (releases.size() == 100 && page < 3) { ++page; checkNext(); return; }
-            s.status = s.version ? "Available: " + s.version->toVString() : "Up to date / no compatible release asset";
+            std::stable_sort(s.candidates.begin(),s.candidates.end(),[](Candidate const& a,Candidate const& b){
+                if (a.version != b.version) return a.version > b.version;
+                if (a.rank != b.rank) return a.rank > b.rank;
+                return !tagPlatform(a.tag).empty() && tagPlatform(b.tag).empty();
+            });
+            s.candidateIndex=0;
+            if (chooseCandidate(s)) s.status = "Available: " + s.version->toVString();
+            else s.status = s.newerReleaseSeen ? "No newer " + std::string(platformLabel(platform())) + " release" : "Up to date";
             next();
         });
     }
 
     std::string validate(Source const& s, fs::path const& path, bool newer) {
         auto native = path.string();
+        auto zip = utils::file::Unzip::create(native);
+        if (!zip) return "Invalid package archive";
+        if (!zip.unwrap().hasEntry(binaryName(s.id))) return "Package does not support this device";
         auto meta = ModMetadata::createFromGeodeFile(native);
         if (meta.hasErrors()) return "Invalid package metadata";
         if (meta.getID() != s.id) return "Package mod ID does not match";
         auto target = meta.checkTargetVersions();
         if (!target) return "Requires a different GD or Geode version";
-        auto zip = utils::file::Unzip::create(native);
-        if (!zip || !zip.unwrap().hasEntry(binaryName(s.id))) return "Package does not support this device";
         auto* installed = Loader::get()->getInstalledMod(s.id);
         if (!installed) return "Mod is no longer installed";
         if (newer && (meta.getVersion() <= installed->getVersion() || !s.version || meta.getVersion() != *s.version))
@@ -211,7 +240,7 @@ class Controller {
         auto& s = sources[index];
         if (s.url.empty() || !Mod::get()->getSettingValue<bool>(s.setting)) { next(); return; }
         s.status = "Downloading " + s.tag + "...";
-        request.spawn(WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.0")
+        request.spawn(WebRequest().userAgent("LenZiP-Personal-Mod-Updater/0.2.2")
             .timeout(asp::Duration::fromSecs(120)).get(s.url), [this](WebResponse response) {
             auto& s = sources[index];
             auto fail = [this, &s](std::string text) { s.status = std::move(text); next(); };
@@ -222,6 +251,14 @@ class Controller {
             auto written = response.into(output);
             if (!written) { fail("Could not save download"); return; }
             auto error = validate(s, stage(s), true);
+            if (retryCompatibilityFailure(error)) {
+                std::error_code ignored;
+                fs::remove(stage(s),ignored);
+                ++s.candidateIndex;
+                if (chooseCandidate(s)) { downloadNext(); return; }
+                fail("No newer " + std::string(platformLabel(platform())) + " compatible package");
+                return;
+            }
             if (error.empty()) error = commit(s, stage(s));
             std::error_code ignored;
             fs::remove(stage(s), ignored);
@@ -234,10 +271,11 @@ class Controller {
     }
 
 public:
-    std::array<Source, 3> sources{{
+    std::array<Source, 4> sources{{
         {"Parallen", "Parallen", "bryce.parralen", "check-parallen"},
         {"Group Shifter", "Group-Shifter", "lenzip.group-shifter", "check-group-shifter"},
-        {"Trigger Glow", "Trigger-Glow", "lenzip.trigger-glow", "check-trigger-glow"}
+        {"Trigger Glow", "Trigger-Glow", "lenzip.trigger-glow", "check-trigger-glow"},
+        {"Custom Font", "Custom-Font", "lenzip.custom-font", "check-custom-font"}
     }};
     bool busy = false;
     bool restartNeeded = false;
@@ -249,7 +287,7 @@ public:
         auto now = std::chrono::steady_clock::now();
         if (now - lastCheck < std::chrono::seconds(60)) { message = "Please wait a minute between GitHub checks."; return; }
         lastCheck = now;
-        for (auto& s : sources) { s.url.clear(); s.tag.clear(); s.version.reset(); }
+        for (auto& s : sources) { s.url.clear(); s.tag.clear(); s.version.reset(); s.candidates.clear(); s.candidateIndex=0; s.newerReleaseSeen=false; }
         busy = true; installing = false; index = 0; page = 1;
         message = automatic ? "Checking for updates in the background..." : "Checking GitHub releases...";
         checkNext();
@@ -311,3 +349,7 @@ public:
     }
 };
 } // namespace updater
+
+
+
+
